@@ -3,6 +3,7 @@ import {
   DEFAULT_EXPIRES_MS,
   DEFAULT_ROOM_URL,
   ICON,
+  NPM,
   PROVIDER,
   PROVIDER_NAME,
   VIRTUAL_BASE_URL,
@@ -24,6 +25,16 @@ export const DotBridgePlugin = async ({ client, options: hostOptions } = {}, opt
   const relay = createDotRelay({ fetchImpl, log })
 
   return {
+    config: async (cfg) => {
+      cfg.provider ??= {}
+      cfg.provider[PROVIDER] ??= {
+        name: PROVIDER_NAME,
+        npm: NPM,
+        api: VIRTUAL_BASE_URL,
+        models: buildStaticModels(),
+      }
+    },
+
     auth: {
       provider: PROVIDER,
       name: PROVIDER_NAME,
@@ -36,8 +47,9 @@ export const DotBridgePlugin = async ({ client, options: hostOptions } = {}, opt
           authorize: async () => ({
             url: "",
             instructions:
-              "使用插件 options（room_url / room_data_dir / dot_member_id）或环境变量 AGENT_ROOM_URL / AGENT_ROOM_DATA_DIR 自动接入本机 Agent Room。",
+              "正在使用插件 options 或环境变量接入本机 Agent Room（不会打开浏览器）。",
             method: "auto",
+            opened: true,
             callback: async () => {
               const cfg = resolveDotConfig({}, pluginOptions)
               if (!cfg.token) {
@@ -70,9 +82,13 @@ export const DotBridgePlugin = async ({ client, options: hostOptions } = {}, opt
             {
               type: "text",
               key: "roomUrl",
-              message: "Agent Room URL",
+              message: "Agent Room URL（留空默认 http://127.0.0.1:28795）",
               placeholder: DEFAULT_ROOM_URL,
-              validate: (v) => (/^https?:\/\//i.test(String(v ?? "").trim()) ? undefined : "请输入有效的 http(s):// 地址"),
+              required: false,
+              validate: (v) => {
+                const s = String(v ?? "").trim()
+                return !s || /^https?:\/\//i.test(s) ? undefined : "请输入有效的 http(s):// 地址，或留空使用默认本地地址"
+              },
             },
             {
               type: "password",
@@ -99,7 +115,7 @@ export const DotBridgePlugin = async ({ client, options: hostOptions } = {}, opt
             },
           ],
           authorize: async (inputs) => {
-            const roomUrl = String(inputs?.roomUrl ?? DEFAULT_ROOM_URL).trim().replace(/\/+$/, "")
+            const roomUrl = (String(inputs?.roomUrl ?? "").trim() || DEFAULT_ROOM_URL).replace(/\/+$/, "")
             const token = String(inputs?.token ?? "").replace(/^Bearer\s+/i, "").trim()
             if (!token) return { type: "failed", error: "Token 不能为空" }
             const dotMemberId = String(inputs?.dotMemberId ?? "").trim()
