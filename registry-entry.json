@@ -1,0 +1,11 @@
+{
+  "package": "magpie-dot-bridge",
+  "name": "Dot Cloud",
+  "providers": [
+    "dot"
+  ],
+  "summary": {
+    "en": "Cloud Dot provider plugin for magpie over Agent Room MCP Events: in-process OpenAI-compatible bridge with strict correlation, tool_calls validation, and live SSE progress streaming.",
+    "zh": "magpie 里的 Dot Cloud 原生插件：通过 Agent Room MCP Events 唤醒云端 Dot，零独立端口、内置严格关联、工具调用校验与实时 SSE 进度流。"
+  }
+}
