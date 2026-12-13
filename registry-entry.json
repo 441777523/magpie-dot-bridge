@@ -5,7 +5,7 @@
     "dot"
   ],
   "summary": {
-    "en": "Cloud Dot provider plugin for magpie over Agent Room MCP Events: in-process OpenAI-compatible bridge with strict correlation, tool_calls validation, and live SSE progress streaming.",
-    "zh": "magpie 里的 Dot Cloud 原生插件：通过 Agent Room MCP Events 唤醒云端 Dot，零独立端口、内置严格关联、工具调用校验与实时 SSE 进度流。"
+    "en": "Requires a self-hosted Agent Room instance with a Dot member (companion to https://github.com/441777523/gemini-local-master-hub). Bridges Cloud Dot into magpie in-process via MCP Events.",
+    "zh": "需自托管含 Dot 成员的 Agent Room 实例（配套 https://github.com/441777523/gemini-local-master-hub），通过 MCP Events 在 magpie 进程内直连云端 Dot。"
   }
 }

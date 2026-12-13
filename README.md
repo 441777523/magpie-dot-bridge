@@ -1,6 +1,8 @@
 # magpie-dot-bridge
 
-**Dot Cloud** native provider plugin for [Magpie](https://github.com/sabercomo/magpie) over **Agent Room MCP Events**.
+**Dot Cloud** native provider plugin for [Magpie](https://github.com/yetone/magpie) over **Agent Room MCP Events**.
+
+> **Prerequisite:** Requires your own self-hosted **Agent Room** instance with a connected Dot member over MCP Events (companion setup for [gemini-local-master-hub](https://github.com/441777523/gemini-local-master-hub); no public hosted Agent Room service is included).
 
 Runs 100% in-process inside Magpie — no standalone HTTP bridge server, no local port, no startup scripts.
 
