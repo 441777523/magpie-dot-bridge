@@ -1,6 +1,6 @@
 {
   "name": "magpie-dot-bridge",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Cloud Dot provider plugin for magpie via Agent Room MCP Events: zero external server, strict reqId correlation, 24K prompt budget guard, tool_calls validation, and live SSE progress streaming.",
   "type": "module",
   "main": "./index.mjs",
