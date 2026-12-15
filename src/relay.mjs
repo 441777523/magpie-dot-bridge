@@ -465,13 +465,12 @@ export function tryParseToolCalls(rawText, reqId, hasTools) {
   if (!hasTools) return { content: text, toolCalls: null }
 
   const candidates = []
-  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  if (fenceMatch) candidates.push(fenceMatch[1].trim())
-  candidates.push(text)
-  const braceStart = text.indexOf("{")
-  const braceEnd = text.lastIndexOf("}")
-  if (braceStart !== -1 && braceEnd > braceStart) {
-    candidates.push(text.slice(braceStart, braceEnd + 1))
+  const trimmed = text.trim()
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)```$/i)
+  if (fenceMatch) {
+    candidates.push(fenceMatch[1].trim())
+  } else if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    candidates.push(trimmed)
   }
 
   for (const cand of candidates) {
@@ -718,14 +717,43 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
       for (const [k, v] of replayCache.entries()) {
         if (now - v.ts > REPLAY_TTL_MS && !v.inFlight) replayCache.delete(k)
       }
-      const fp = crypto.createHash("sha256").update(JSON.stringify({ model, messages, tools, toolChoice })).digest("hex").slice(0, 24)
+      const fp = crypto
+        .createHash("sha256")
+        .update(JSON.stringify({ roomUrl: cfg.roomUrl, groupId: cfg.groupId, dotMemberId: cfg.dotMemberId, model, messages, tools, toolChoice }))
+        .digest("hex")
+        .slice(0, 24)
       const cached = replayCache.get(fp)
       let reply
+      const raceWithSignal = (promise, sig) => {
+        if (!sig) return promise
+        if (sig.aborted) return Promise.reject(Object.assign(new Error("Client aborted request"), { status: 499 }))
+        return new Promise((resolve, reject) => {
+          const onAbort = () => reject(Object.assign(new Error("Client aborted request"), { status: 499 }))
+          sig.addEventListener("abort", onAbort, { once: true })
+          promise.then(
+            (v) => {
+              sig.removeEventListener("abort", onAbort)
+              resolve(v)
+            },
+            (e) => {
+              sig.removeEventListener("abort", onAbort)
+              reject(e)
+            },
+          )
+        })
+      }
       if (cached && (cached.inFlight || now - cached.ts <= REPLAY_TTL_MS)) {
-        reply = await cached.promise
+        cached.waiters = (cached.waiters || 0) + 1
+        try {
+          reply = await raceWithSignal(cached.promise, signal)
+        } finally {
+          cached.waiters = Math.max(0, (cached.waiters || 1) - 1)
+          if (cached.inFlight && cached.waiters === 0) cached.ac?.abort()
+        }
       } else {
-        const entry = { ts: now, inFlight: true, promise: null }
-        entry.promise = relayToDot({ cfg, model, messages, tools, toolChoice, signal, ...hooks })
+        const entryAc = new AbortController()
+        const entry = { ts: now, inFlight: true, waiters: 1, ac: entryAc, promise: null }
+        entry.promise = relayToDot({ cfg, model, messages, tools, toolChoice, signal: entryAc.signal, ...hooks })
           .then((r) => {
             entry.inFlight = false
             entry.ts = Date.now()
@@ -736,7 +764,12 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
             throw e
           })
         replayCache.set(fp, entry)
-        reply = await entry.promise
+        try {
+          reply = await raceWithSignal(entry.promise, signal)
+        } finally {
+          entry.waiters = Math.max(0, entry.waiters - 1)
+          if (entry.inFlight && entry.waiters === 0) entryAc.abort()
+        }
       }
 
       const parsed = tryParseToolCalls(reply.text, reply.reqId, hasTools)
@@ -783,17 +816,58 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
       }
     }
 
+    if (!cfg.token) {
+      return new Response(
+        JSON.stringify({
+          error: {
+            message: "Agent Room token not configured (sign in with Room Token or configure room_data_dir)",
+            type: "authentication_error",
+          },
+        }),
+        {
+          status: 401,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "X-Magpie-Sign-In": "expired",
+          },
+        },
+      )
+    }
+
     const encoder = new TextEncoder()
     let streamId = `chatcmpl-d${Date.now().toString(36)}`
     let roleSent = false
+    let streamClosed = false
+    const streamAc = new AbortController()
+    const onOuterAbort = () => streamAc.abort()
+    if (signal) {
+      if (signal.aborted) streamAc.abort()
+      else signal.addEventListener("abort", onOuterAbort, { once: true })
+    }
 
     const stream = new ReadableStream({
       async start(controller) {
+        const enqueueSafe = (bytes) => {
+          if (streamClosed) return
+          try {
+            controller.enqueue(bytes)
+          } catch {
+            streamClosed = true
+          }
+        }
+        const closeSafe = () => {
+          if (streamClosed) return
+          streamClosed = true
+          if (signal) signal.removeEventListener("abort", onOuterAbort)
+          try {
+            controller.close()
+          } catch {}
+        }
         const sendSse = (obj) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`))
+          enqueueSafe(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`))
         }
         const ensureRole = (idOverride) => {
-          if (roleSent) return
+          if (roleSent || streamClosed) return
           if (idOverride) streamId = idOverride
           roleSent = true
           sendSse({
@@ -805,7 +879,7 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
           })
         }
         const emitReasoning = (text) => {
-          if (!text) return
+          if (!text || streamClosed) return
           ensureRole()
           sendSse({
             id: streamId,
@@ -817,16 +891,25 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
         }
 
         try {
-          const { reply, parsed } = await executeRelay({
-            onPosted: ({ reqId, groupId, postedSeq }) => {
-              ensureRole(`chatcmpl-${reqId}`)
-              emitReasoning(`• [Dot 云端] 已派发任务 (${groupId} #${postedSeq})，等待云端执行...\n`)
-            },
-            onProgress: (line) => emitReasoning(line),
-            onKeepalive: () => {
-              if (roleSent) controller.enqueue(encoder.encode(": keepalive\n\n"))
-            },
-          })
+          const origSignal = signal
+          signal = streamAc.signal
+          let relayOut
+          try {
+            relayOut = await executeRelay({
+              onPosted: ({ reqId, groupId, postedSeq }) => {
+                ensureRole(`chatcmpl-${reqId}`)
+                emitReasoning(`• [Dot 云端] 已派发任务 (${groupId} #${postedSeq})，等待云端执行...\n`)
+              },
+              onProgress: (line) => emitReasoning(line),
+              onKeepalive: () => {
+                if (roleSent && !streamClosed) enqueueSafe(encoder.encode(": keepalive\n\n"))
+              },
+            })
+          } finally {
+            signal = origSignal
+          }
+          const { reply, parsed } = relayOut
+          if (streamClosed) return
 
           const id = roleSent ? streamId : `chatcmpl-${reply.reqId}`
           ensureRole(id)
@@ -881,20 +964,38 @@ export function createDotRelay({ fetchImpl = fetch, log = () => {} } = {}) {
             choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
             usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: promptTokens + completionTokens },
           })
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+          enqueueSafe(encoder.encode("data: [DONE]\n\n"))
         } catch (err) {
-          ensureRole()
-          sendSse({
-            id: streamId,
-            object: "chat.completion.chunk",
-            created,
-            model,
-            choices: [{ index: 0, delta: { content: `\n[Dot 桥接中断] ${err?.message || "unknown error"}` }, finish_reason: "stop" }],
-          })
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+          if (!streamClosed) {
+            const status = Number(err?.status) || 502
+            if (!roleSent) {
+              sendSse({
+                error: {
+                  message: err?.message || "Dot bridge error",
+                  type: "bridge_error",
+                  code: err?.code || `http_${status}`,
+                  status,
+                },
+              })
+            } else {
+              sendSse({
+                id: streamId,
+                object: "chat.completion.chunk",
+                created,
+                model,
+                choices: [{ index: 0, delta: { content: `\n[Dot 桥接中断] ${err?.message || "unknown error"}` }, finish_reason: "stop" }],
+              })
+            }
+            enqueueSafe(encoder.encode("data: [DONE]\n\n"))
+          }
         } finally {
-          controller.close()
+          closeSafe()
         }
+      },
+      cancel() {
+        streamClosed = true
+        if (signal) signal.removeEventListener("abort", onOuterAbort)
+        streamAc.abort()
       },
     })
 

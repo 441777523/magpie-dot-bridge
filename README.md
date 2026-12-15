@@ -1,8 +1,21 @@
 # magpie-dot-bridge
 
-[![SoftSky 全球 AI 羊毛网](https://img.shields.io/badge/SoftSky%20%E5%85%A8%E7%90%83%E7%BE%8A%E6%AF%9B%E7%BD%91-6172%2B%20%E5%85%8D%E8%B4%B9%20AI%2F%E4%BA%91%E8%B5%84%E6%BA%90-ff6b00?style=flat-square&logo=cloudflare&logoColor=white)](https://wool.softsky.site/?sort=new)
+[![SoftSky 全球 AI 羊毛网](https://img.shields.io/badge/🔥%20SoftSky%20全球羊毛网-6300%2B%20免费%20AI%2F云资源-ff6b00?style=for-the-badge&logo=cloudflare&logoColor=white)](https://wool.softsky.site/?sort=new)
 
-> 🔥 **全球免费 AI & 云资源雷达**：[**SoftSky · 全球 AI & 云全免费资源雷达**](https://wool.softsky.site/?sort=new) —— 实时聚合全球 **6,172+** 条有效免费 AI 大模型 API、免绑卡额度、免费生图生视频、永久免费 VPS/GPU 与域名资源，每 10 分钟自动更新与去重质检！
+> [!TIP]
+> ### 🔥 站长力荐 · 全球免费 AI & 云资源雷达：[**https://wool.softsky.site/?sort=new**](https://wool.softsky.site/?sort=new)
+> 实时聚合全球 **6,300+** 条有效免费 AI 大模型 API、免绑卡额度、免费生图生视频、永久免费 VPS/GPU、纯净住宅 IP 与域名资源，每 10 分钟自动巡检去重！
+>
+> 🎁 **本仓库粉丝专属福利 · 免费赠送 10 张「1 小时 VIP 体验卡」（每张可解锁 10 条会员严选，先到先得）**
+> 打开 [**wool.softsky.site**](https://wool.softsky.site/?sort=new) → 登录后点击「兑换码」输入以下任意一张即可激活（每账号限兑 1 次）：
+>
+> | # | 兑换码 | # | 兑换码 |
+> | :-: | :--- | :-: | :--- |
+> | 1 | `TRY1H-ACD9A3-D438B0` | 6 | `TRY1H-E9BDA3-09DF16` |
+> | 2 | `TRY1H-A60745-F25926` | 7 | `TRY1H-829983-9CB4B0` |
+> | 3 | `TRY1H-A1AD55-4416D0` | 8 | `TRY1H-E8CAED-3A3BD4` |
+> | 4 | `TRY1H-4EC81B-9FA643` | 9 | `TRY1H-ECE433-8E6C87` |
+> | 5 | `TRY1H-C1E02C-E4236C` | 10 | `TRY1H-CCB6F7-AA2F9B` |
 
 **Dot Cloud** native provider plugin for [Magpie](https://github.com/yetone/magpie) over **Agent Room MCP Events**.
 
